@@ -1,0 +1,231 @@
+
+// プレイヤー：移動・ジャンプ・状態・描画
+
+const GRAVITY = 2000;
+const JUMP_SPEED = 750;
+const MOVE_SPEED = 300;
+const MAX_JUMPS = 2;
+const FALL_GRAVITY_RATE = 2;
+
+const MAX_HP = 5;
+const HIT_TIME = 1;
+
+const player = {
+  x: 80,
+  y: 20,
+  w: 32,
+  h: 32,
+  vx: 0,
+  vy: 0,
+  isGrounded: false,
+  jumpsLeft: MAX_JUMPS,
+  state: "idle",
+  frameIndex: 0,
+  frameTimer: 0,
+  facing: 1,
+  hp: MAX_HP,
+  hitTimer: 0
+};
+
+// プレイヤーの初期化
+function resetPlayer() {
+  player.x = 80;
+  player.y = 20;
+  player.vx = 0;
+  player.vy = 0;
+  player.isGrounded = false;
+  player.jumpsLeft = MAX_JUMPS;
+  player.state = "idle";
+  player.frameIndex = 0;
+  player.frameTimer = 0;
+  player.facing = 1;
+  player.hp = MAX_HP;
+  player.hitTimer = 0;
+}
+
+// 状態ごとの色
+const STATE_COLORS = {
+  idle: "#7ef5e1",
+  run: "#6dd3ff",
+  jump: "#ffd166",
+  fall: "#ff9999"
+};
+
+const ANIMS = {
+  idle: { count: 2 },
+  run: { count: 4 },
+  jump: { count: 2 },
+  fall: { count: 2 }
+};
+
+const FRAME_TIME = 0.12;
+const keys = {};
+
+// キー入力
+document.addEventListener("keydown", (e) => {
+  if (["ArrowRight", "ArrowLeft", "Space"].includes(e.code)) {
+    e.preventDefault();
+  }
+
+  if (
+    gameState === "play" &&
+    e.code === "Space" &&
+    !keys["Space"] &&
+    player.jumpsLeft > 0
+  ) {
+    player.vy = -JUMP_SPEED;
+    player.jumpsLeft--;
+    player.isGrounded = false;
+  }
+
+  keys[e.code] = true;
+});
+
+document.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+
+window.addEventListener("blur", () => {
+  for (const key in keys) {
+    keys[key] = false;
+  }
+});
+
+// 床との当たり判定
+function collideWithFloor(prevBottom) {
+  const bottom = player.y + player.h;
+
+  if (
+    player.vy >= 0 &&
+    prevBottom <= floor.y &&
+    bottom >= floor.y &&
+    player.x + player.w > floor.x &&
+    player.x < floor.x + floor.w
+  ) {
+    player.y = floor.y - player.h;
+    player.vy = 0;
+    player.isGrounded = true;
+    player.jumpsLeft = MAX_JUMPS;
+  } else {
+    player.isGrounded = false;
+  }
+}
+
+// 状態を決める
+function decideState() {
+  if (!player.isGrounded) {
+    if (player.vy < 0) {
+      return "jump";
+    }
+    return "fall";
+  }
+
+  if (player.vx !== 0) {
+    return "run";
+  }
+
+  return "idle";
+}
+
+// プレイヤーを動かす
+function updatePlayer(dt) {
+  player.vx = 0;
+
+  if (keys["ArrowRight"]) {
+    player.vx += MOVE_SPEED;
+  }
+
+  if (keys["ArrowLeft"]) {
+    player.vx -= MOVE_SPEED;
+  }
+
+  player.x += player.vx * dt;
+
+  player.x = Math.max(
+    0,
+    Math.min(player.x, canvas.width - player.w)
+  );
+
+  if (player.vx > 0) {
+    player.facing = 1;
+  }
+
+  if (player.vx < 0) {
+    player.facing = -1;
+  }
+
+  const prevBottom = player.y + player.h;
+
+  const g = player.vy > 0
+    ? GRAVITY * FALL_GRAVITY_RATE
+    : GRAVITY;
+
+  player.vy += g * dt;
+  player.y += player.vy * dt;
+
+  collideWithFloor(prevBottom);
+
+  const newState = decideState();
+
+  if (newState !== player.state) {
+    player.state = newState;
+    player.frameIndex = 0;
+    player.frameTimer = 0;
+  }
+
+  player.frameTimer += dt;
+
+  if (player.frameTimer >= FRAME_TIME) {
+    player.frameIndex =
+      (player.frameIndex + 1) % ANIMS[player.state].count;
+
+    player.frameTimer = 0;
+  }
+
+  if (player.hitTimer > 0) {
+    player.hitTimer -= dt;
+  }
+}
+
+// プレイヤーを描く
+function drawPlayer() {
+  ctx.save();
+
+  if (player.hitTimer > 0) {
+    ctx.globalAlpha = 0.4;
+  }
+
+  ctx.fillStyle = STATE_COLORS[player.state];
+
+  let offsetY = 0;
+
+  if (player.state === "idle") {
+    offsetY = player.frameIndex * 2;
+  }
+
+  if (player.state === "run") {
+    offsetY = player.frameIndex % 2 === 0 ? 0 : -3;
+  }
+
+  ctx.fillRect(
+    player.x,
+    player.y + offsetY,
+    player.w,
+    player.h
+  );
+
+  ctx.fillStyle = "#0b1020";
+
+  const eyeX = player.facing === 1
+    ? player.x + player.w - 9
+    : player.x + 5;
+
+  ctx.fillRect(
+    eyeX,
+    player.y + offsetY + 8,
+    5,
+    5
+  );
+
+  ctx.restore();
+}
